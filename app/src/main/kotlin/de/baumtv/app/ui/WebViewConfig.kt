@@ -23,6 +23,7 @@ import androidx.webkit.WebViewFeature
 @Composable
 fun rememberConfiguredWebView(
     adBlocker: de.baumtv.app.adblock.AdBlocker? = null,
+    okHttpClientProvider: (() -> okhttp3.OkHttpClient)? = null,
     onUrlChanged: (String) -> Unit = {},
 ): WebView {
     val context = LocalContext.current
@@ -86,7 +87,38 @@ fun rememberConfiguredWebView(
                     if (adBlocker?.shouldBlock(url) == true) {
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
-                    return super.shouldInterceptRequest(view, request)
+                    val client = okHttpClientProvider?.invoke() ?: return super.shouldInterceptRequest(view, request)
+                    val scheme = request.url?.scheme?.lowercase() ?: return null
+                    if (scheme != "http" && scheme != "https") return null
+                    val method = request.method?.uppercase() ?: "GET"
+                    if (method != "GET" && method != "HEAD") return null
+                    return try {
+                        val reqBuilder = okhttp3.Request.Builder().url(url).method(method, null)
+                        // copy headers
+                        request.requestHeaders?.forEach { (k, v) ->
+                            val lk = k.lowercase()
+                            if (lk != "host" && lk != "content-length") reqBuilder.header(k, v)
+                        }
+                        // attach cookies from WebView cookie store
+                        val cookies = CookieManager.getInstance().getCookie(url)
+                        if (!cookies.isNullOrBlank()) reqBuilder.header("Cookie", cookies)
+                        if (request.requestHeaders?.keys?.none { it.equals("DNT", true) } != false) {
+                            reqBuilder.header("DNT", "1")
+                        }
+                        val resp = client.newCall(reqBuilder.build()).execute()
+                        val contentType = resp.header("Content-Type") ?: "application/octet-stream"
+                        val mime = contentType.substringBefore(";").trim().ifBlank { "application/octet-stream" }
+                        val encoding = contentType.substringAfter("charset=", "").substringBefore(";").trim().ifBlank { "utf-8" }
+                        val headers = resp.headers.toMultimap().mapValues { it.value.joinToString(",") }
+                            .toMutableMap()
+                        // remove hop-by-hop headers
+                        listOf("content-encoding", "transfer-encoding", "connection").forEach { headers.remove(it) }
+                        val bodyStream = resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
+                        val response = android.webkit.WebResourceResponse(mime, encoding, resp.code, resp.message.ifBlank { "OK" }, headers, bodyStream)
+                        response
+                    } catch (_: Throwable) {
+                        null
+                    }
                 }
             }
             webChromeClient = object : WebChromeClient() {

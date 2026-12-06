@@ -76,6 +76,10 @@ class MainActivity : FragmentActivity() {
             }
 
             val themeMode = runCatching { ThemeMode.valueOf(settings.theme) }.getOrDefault(ThemeMode.SYSTEM)
+            val dnsClientProvider = remember(settings.dns, settings.proxyType, settings.proxyHost, settings.proxyPort) {
+                val client = de.baumtv.app.net.ProxyDnsConfig.buildClient(settings)
+                ; { client }
+            }
 
             androidx.compose.runtime.LaunchedEffect(settings.proxyType, settings.proxyHost, settings.proxyPort) {
                 applyProxyToWebView(this@MainActivity, settings.proxyHost, settings.proxyPort, settings.proxyType)
@@ -143,6 +147,7 @@ class MainActivity : FragmentActivity() {
                     BrowserScreen(
                         initialUrl = currentUrl,
                         adBlocker = container.adBlocker,
+                        okHttpClientProvider = dnsClientProvider,
                         snowflakeUsers = snowflakeUsers,
                         snowflakeRunning = snowflakeRunning,
                         onUrlChanged = { u ->

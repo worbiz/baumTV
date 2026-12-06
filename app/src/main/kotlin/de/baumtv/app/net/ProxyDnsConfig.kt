@@ -13,13 +13,16 @@ import java.net.InetSocketAddress
 import java.net.Proxy as JavaProxy
 
 object ProxyDnsConfig {
-    fun buildClient(settings: SettingsRepository): OkHttpClient {
-        val s = settings.settings.value
+    fun buildClient(settings: SettingsRepository): OkHttpClient = buildClient(settings.settings.value)
+
+    fun buildClient(s: PersistedSettings): OkHttpClient {
         val proxy = buildProxy(s)
         val dns = buildDns(s.dnsProvider())
         return OkHttpClient.Builder()
             .proxy(proxy)
             .dns(dns)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 
