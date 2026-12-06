@@ -40,8 +40,8 @@ fun rememberConfiguredWebView(
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
-            settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.setSupportMultipleWindows(true)
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
             settings.allowContentAccess = false
             settings.allowFileAccess = false
             settings.allowFileAccessFromFileURLs = false
@@ -170,17 +170,7 @@ fun rememberConfiguredWebView(
                     this@apply.visibility = View.VISIBLE
                 }
 
-                override fun onCreateWindow(
-                    view: WebView?,
-                    isDialog: Boolean,
-                    isUserGesture: Boolean,
-                    resultMsg: Message?
-                ): Boolean {
-                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                    transport.webView = view
-                    resultMsg.sendToTarget()
-                    return true
-                }
+
             }
         }
     }
