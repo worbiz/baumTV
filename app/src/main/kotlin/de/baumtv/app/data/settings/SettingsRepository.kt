@@ -41,7 +41,7 @@ data class PersistedSettings(
     val armoredPrivateKey: String = "",
     val armoredPublicKey: String = "",
     val appLockEnabled: Boolean = false,
-    val httpsOnly: Boolean = false,
+    val httpsOnly: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
