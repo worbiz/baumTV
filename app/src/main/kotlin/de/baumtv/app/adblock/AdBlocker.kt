@@ -104,7 +104,9 @@ class AdBlocker(private val context: Context) {
         "challenges.cloudflare.com",
         "cloudflare.com",
         "voe.sx", "voe.to", "voe.st", "voeunblock.com", "voeunblock1.com", "voeunblock2.com",
-        "voeunblck.com", "jilliandescribecompany.com"
+        "voeunblck.com", "jilliandescribecompany.com",
+        "serienstream.to", "s.to",
+        "llvpn.com", "ueuee.com"
     )
 
     // Always block known popunder/ad-redirect domains (even if adblock toggle is off)
