@@ -110,7 +110,10 @@ fun rememberConfiguredWebView(
                     val host = request.url?.host?.lowercase() ?: ""
                     val hasRange = request.requestHeaders?.keys?.any { it.equals("Range", true) } == true
                     val path = request.url?.encodedPath?.lowercase() ?: ""
-                    val isMediaHost = host.contains("googlevideo.com") || host.contains("youtube.com") || host.contains("ytimg.com")
+                    val isMediaHost = host.contains("googlevideo.com") || host.contains("youtube.com") ||
+                        host.contains("ytimg.com") || host.contains("ggpht.com") ||
+                        host.contains("gstatic.com") || host.contains("googleapis.com") ||
+                        host.contains("youtube-nocookie.com") || host.contains("googleusercontent.com")
                     val isMedia = hasRange || isMediaHost || path.endsWith(".mp4") || path.endsWith(".webm") || path.endsWith(".m3u8") || path.endsWith(".ts") || path.endsWith(".mpd")
                     if (isMedia) return null
                     return try {
@@ -144,7 +147,8 @@ fun rememberConfiguredWebView(
                         headers.remove("set-cookie")
                         val bodyStream = resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
                         android.webkit.WebResourceResponse(mime, encoding, resp.code, resp.message.ifBlank { "OK" }, headers, bodyStream)
-                    } catch (_: Throwable) {
+                    } catch (t: Throwable) {
+                        android.util.Log.d("baumTV", "intercept-err: $url :: ${t.javaClass.simpleName}: ${t.message}")
                         null
                     }
                 }
