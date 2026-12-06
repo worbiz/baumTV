@@ -72,7 +72,11 @@ fun rememberConfiguredWebView(
                         view?.loadUrl(cleaned)
                         return true
                     }
-                    if (adBlocker?.shouldBlock(url) == true) return true
+                    val currentHost = try { java.net.URL(view?.url ?: "").host } catch (_: Throwable) { null }
+                    if (adBlocker?.shouldBlockMainFrame(url, currentHost) == true) {
+                        android.util.Log.d("baumTV", "blocked-mainframe: $url")
+                        return true
+                    }
                     return false
                 }
 

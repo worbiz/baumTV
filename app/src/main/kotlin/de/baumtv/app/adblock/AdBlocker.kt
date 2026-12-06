@@ -121,6 +121,17 @@ class AdBlocker(private val context: Context) {
         return isHostBlocked(host)
     }
 
+    /** Block main-frame popunder/ad redirects even when adblock is off. */
+    fun shouldBlockMainFrame(url: String, currentHost: String?): Boolean {
+        val host = hostOf(url) ?: return false
+        if (isAlwaysBlocked(host)) return true
+        if (isAllowlisted(host)) return false
+        val cur = currentHost?.lowercase()
+        if (cur != null && (host == cur || host.endsWith(".$cur") || cur.endsWith(".$host"))) return false
+        // If host is on blocklists, treat as popunder/ad redirect for main frame.
+        return isHostBlocked(host)
+    }
+
     private fun isAlwaysBlocked(host: String): Boolean {
         var h = host.lowercase()
         while (h.isNotEmpty()) {
