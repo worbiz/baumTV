@@ -31,6 +31,7 @@ import de.baumtv.app.data.settings.ThemeMode
 fun SettingsScreen(
     settings: PersistedSettings,
     adBlockRuleCount: Int = 0,
+    adBlockUpdating: Boolean = false,
     onThemeChange: (ThemeMode) -> Unit,
     onProxyChange: (ProxyType, String, Int) -> Unit,
     onDnsChange: (DnsProvider) -> Unit,
@@ -102,7 +103,7 @@ fun SettingsScreen(
         Text("Regeln aktiv: $adBlockRuleCount (uBlock-Origin-Listen)")
         Text("DNS aktiv: ${dns.name}")
         Text("Hinweis: DNS-Override gilt für GET/HEAD-Requests (WebView-Limit).")
-        Button(onClick = onAdBlockUpdate) { Text("Adblock-Update (alle Listen)") }
+        Button(onClick = onAdBlockUpdate, enabled = !adBlockUpdating) { Text(if (adBlockUpdating) "Update läuft..." else "Adblock-Update (alle Listen)") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Switch(checked = settings.httpsOnly, onCheckedChange = { onHttpsOnlyChange(it) })
             Text(if (settings.httpsOnly) "Nur HTTPS: an" else "Nur HTTPS: aus")

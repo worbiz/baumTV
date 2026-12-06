@@ -45,6 +45,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
             val adBlockRuleCount by container.adBlocker.ruleCountFlow.collectAsStateWithLifecycle()
+            val adBlockUpdating by container.adBlocker.isUpdatingFlow.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
             var currentUrl by remember { mutableStateOf("https://www.whoer.net") }
             var history by remember { mutableStateOf(listOf<String>()) }
@@ -127,6 +128,7 @@ class MainActivity : FragmentActivity() {
                     SettingsScreen(
                         settings = settings,
                         adBlockRuleCount = adBlockRuleCount,
+                        adBlockUpdating = adBlockUpdating,
                         onThemeChange = { scope.launch { container.settings.setTheme(it) } },
                         onProxyChange = { t, h, p -> scope.launch { container.settings.setProxy(de.baumtv.app.data.settings.ProxySettings(t, h, p)) } },
                         onDnsChange = { scope.launch { container.settings.setDns(it) } },
@@ -154,9 +156,12 @@ class MainActivity : FragmentActivity() {
                         snowflakeRunning = snowflakeRunning,
                         onUrlChanged = { u ->
                             currentUrl = u
-                            if (u.isNotBlank()) {
+                            if (u.isNotBlank() && (history.lastOrNull() != u)) {
                                 history = (history + u).takeLast(50)
-                                scope.launch(Dispatchers.IO) { container.vault.encryptAndStore(VaultData(settings, history)) }
+                                scope.launch(Dispatchers.IO) {
+                                    kotlinx.coroutines.delay(800)
+                                    container.vault.encryptAndStore(VaultData(settings, history))
+                                }
                             }
                         },
                         onOpenSettings = { showSettings = true },

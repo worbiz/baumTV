@@ -37,7 +37,11 @@ class AdBlocker(private val context: Context) {
     var ruleCount: Int
         get() = _ruleCount.value
         private set(value) { _ruleCount.value = value }
-    @Volatile var isUpdating: Boolean = false
+    private val _isUpdating = MutableStateFlow(false)
+    val isUpdatingFlow: StateFlow<Boolean> = _isUpdating
+    var isUpdating: Boolean
+        get() = _isUpdating.value
+        private set(value) { _isUpdating.value = value }
 
     fun loadFromDisk() {
         val blocked = HashSet<String>(100_000)
