@@ -42,6 +42,7 @@ data class PersistedSettings(
     val armoredPublicKey: String = "",
     val appLockEnabled: Boolean = false,
     val httpsOnly: Boolean = true,
+    val adBlockEnabled: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -98,6 +99,7 @@ class SettingsRepository(private val context: Context) {
     }
     fun setAppLock(enabled: Boolean) = update { it.copy(appLockEnabled = enabled) }
     fun setHttpsOnly(enabled: Boolean) = update { it.copy(httpsOnly = enabled) }
+    fun setAdBlockEnabled(enabled: Boolean) = update { it.copy(adBlockEnabled = enabled) }
 
     // --- Keystore-backed AES-GCM ---
     private fun getOrCreateKey(): SecretKey {

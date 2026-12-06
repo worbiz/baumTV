@@ -100,10 +100,29 @@ class AdBlocker(private val context: Context) {
         }
     }
 
+    private val allowlist = setOf(
+        "challenges.cloudflare.com",
+        "cloudflare.com",
+        "voe.sx", "voe.to", "voe.st", "voeunblock.com", "voeunblock1.com", "voeunblock2.com",
+        "voeunblck.com", "jilliandescribecompany.com"
+    )
+
     fun shouldBlock(url: String): Boolean {
         if (!enabled) return false
         val host = hostOf(url) ?: return false
+        if (isAllowlisted(host)) return false
         return isHostBlocked(host)
+    }
+
+    private fun isAllowlisted(host: String): Boolean {
+        var h = host.lowercase()
+        while (h.isNotEmpty()) {
+            if (allowlist.contains(h)) return true
+            val dot = h.indexOf('.')
+            if (dot <= 0) break
+            h = h.substring(dot + 1)
+        }
+        return false
     }
 
     private fun isHostBlocked(host: String): Boolean {

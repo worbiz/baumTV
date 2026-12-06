@@ -41,6 +41,7 @@ fun SettingsScreen(
     onGenerateKey: () -> Unit,
     onAppLockChange: (Boolean) -> Unit,
     onHttpsOnlyChange: (Boolean) -> Unit,
+    onAdBlockEnabledChange: (Boolean) -> Unit,
     onAdBlockUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -100,6 +101,10 @@ fun SettingsScreen(
         }
 
         Text("Adblock / Datenschutz")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Switch(checked = settings.adBlockEnabled, onCheckedChange = { onAdBlockEnabledChange(it) })
+            Text(if (settings.adBlockEnabled) "Adblock: an" else "Adblock: aus")
+        }
         Text("Regeln aktiv: $adBlockRuleCount (uBlock-Origin-Listen)")
         Text("DNS aktiv: ${dns.name}")
         Text("Hinweis: DNS-Override gilt für GET/HEAD-Requests (WebView-Limit).")

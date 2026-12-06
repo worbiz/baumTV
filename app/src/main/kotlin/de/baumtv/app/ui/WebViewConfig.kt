@@ -41,7 +41,7 @@ fun rememberConfiguredWebView(
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.setSupportMultipleWindows(false)
+            settings.setSupportMultipleWindows(true)
             settings.allowContentAccess = false
             settings.allowFileAccess = false
             settings.allowFileAccessFromFileURLs = false
@@ -94,6 +94,7 @@ fun rememberConfiguredWebView(
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
                     if (adBlocker?.shouldBlock(url) == true) {
+                        android.util.Log.d("baumTV", "blocked: $url")
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
                     val client = okHttpClientProvider?.invoke() ?: return super.shouldInterceptRequest(view, request)
@@ -106,7 +107,7 @@ fun rememberConfiguredWebView(
                         // copy headers
                         request.requestHeaders?.forEach { (k, v) ->
                             val lk = k.lowercase()
-                            if (lk != "host" && lk != "content-length") reqBuilder.header(k, v)
+                            if (lk != "host" && lk != "content-length" && lk != "x-requested-with") reqBuilder.header(k, v)
                         }
                         // attach cookies from WebView cookie store
                         val cookies = CookieManager.getInstance().getCookie(url)
@@ -120,11 +121,17 @@ fun rememberConfiguredWebView(
                         val encoding = contentType.substringAfter("charset=", "").substringBefore(";").trim().ifBlank { "utf-8" }
                         val headers = resp.headers.toMultimap().mapValues { it.value.joinToString(",") }
                             .toMutableMap()
-                        // remove hop-by-hop headers
                         listOf("content-encoding", "transfer-encoding", "connection").forEach { headers.remove(it) }
+                        // store cookies from response
+                        headers["set-cookie"]?.let { /* handled by OkHttp cookie jar? no */ }
+                        val respCookies = resp.headers("Set-Cookie")
+                        if (respCookies.isNotEmpty()) {
+                            val cm = CookieManager.getInstance()
+                            respCookies.forEach { cm.setCookie(url, it) }
+                            cm.flush()
+                        }
                         val bodyStream = resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
-                        val response = android.webkit.WebResourceResponse(mime, encoding, resp.code, resp.message.ifBlank { "OK" }, headers, bodyStream)
-                        response
+                        android.webkit.WebResourceResponse(mime, encoding, resp.code, resp.message.ifBlank { "OK" }, headers, bodyStream)
                     } catch (_: Throwable) {
                         null
                     }

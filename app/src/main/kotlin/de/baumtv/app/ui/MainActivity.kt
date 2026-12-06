@@ -62,6 +62,9 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+            androidx.compose.runtime.LaunchedEffect(settings.adBlockEnabled) {
+                container.adBlocker.enabled = settings.adBlockEnabled
+            }
             androidx.compose.runtime.LaunchedEffect(snowflakeRunning) {
                 while (snowflakeRunning) {
                     try {
@@ -143,6 +146,7 @@ class MainActivity : FragmentActivity() {
                         } },
                         onAppLockChange = { scope.launch { container.settings.setAppLock(it) } },
                         onHttpsOnlyChange = { scope.launch { container.settings.setHttpsOnly(it) } },
+                        onAdBlockEnabledChange = { scope.launch { container.settings.setAdBlockEnabled(it) } },
                         onAdBlockUpdate = { scope.launch(Dispatchers.IO) { container.adBlocker.updateAll() } },
                         onBack = { showSettings = false },
                     )
