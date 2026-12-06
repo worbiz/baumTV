@@ -109,6 +109,11 @@ class AdBlocker(private val context: Context) {
         "llvpn.com", "ueuee.com"
     )
 
+    // Allow as subresource (some players require them) but block main-frame navigation.
+    private val popupButAllowSubresource = setOf(
+        "loritrainingstate.com"
+    )
+
     // Always block known popunder/ad-redirect domains (even if adblock toggle is off)
     private val alwaysBlock = setOf(
         "rabon.org", "popcash.net", "popads.net", "propellerads.com", "onclicka.com",
@@ -118,6 +123,7 @@ class AdBlocker(private val context: Context) {
     fun shouldBlock(url: String): Boolean {
         val host = hostOf(url) ?: return false
         if (isAlwaysBlocked(host)) return true
+        if (isPopupSubresourceAllowed(host)) return false
         if (!enabled) return false
         if (isAllowlisted(host)) return false
         return isHostBlocked(host)
@@ -126,12 +132,23 @@ class AdBlocker(private val context: Context) {
     /** Block main-frame popunder/ad redirects even when adblock is off. */
     fun shouldBlockMainFrame(url: String, currentHost: String?): Boolean {
         val host = hostOf(url) ?: return false
-        if (isAlwaysBlocked(host)) return true
+        if (isAlwaysBlocked(host) || isPopupSubresourceAllowed(host)) return true
         if (isAllowlisted(host)) return false
         val cur = currentHost?.lowercase()
         if (cur != null && (host == cur || host.endsWith(".$cur") || cur.endsWith(".$host"))) return false
         // If host is on blocklists, treat as popunder/ad redirect for main frame.
         return isHostBlocked(host)
+    }
+
+    private fun isPopupSubresourceAllowed(host: String): Boolean {
+        var h = host.lowercase()
+        while (h.isNotEmpty()) {
+            if (popupButAllowSubresource.contains(h)) return true
+            val dot = h.indexOf('.')
+            if (dot <= 0) break
+            h = h.substring(dot + 1)
+        }
+        return false
     }
 
     private fun isAlwaysBlocked(host: String): Boolean {
