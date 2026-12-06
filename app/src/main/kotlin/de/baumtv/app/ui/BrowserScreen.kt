@@ -41,6 +41,7 @@ fun BrowserScreen(
     initialUrl: String,
     adBlocker: de.baumtv.app.adblock.AdBlocker? = null,
     okHttpClientProvider: (() -> okhttp3.OkHttpClient)? = null,
+    httpsOnly: Boolean = false,
     snowflakeUsers: Int = 0,
     snowflakeRunning: Boolean = false,
     onUrlChanged: (String) -> Unit,
@@ -51,7 +52,7 @@ fun BrowserScreen(
 
     var canGoBack by remember { mutableStateOf(false) }
     val holder = remember { arrayOfNulls<android.webkit.WebView>(1) }
-    val webView = rememberConfiguredWebView(adBlocker = adBlocker, okHttpClientProvider = okHttpClientProvider, onUrlChanged = { newUrl ->
+    val webView = rememberConfiguredWebView(adBlocker = adBlocker, okHttpClientProvider = okHttpClientProvider, httpsOnly = httpsOnly, onUrlChanged = { newUrl ->
         input = newUrl
         canGoBack = holder[0]?.canGoBack() == true
         onUrlChanged(newUrl)

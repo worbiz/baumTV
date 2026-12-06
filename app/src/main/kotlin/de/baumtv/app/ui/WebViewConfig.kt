@@ -24,6 +24,7 @@ import androidx.webkit.WebViewFeature
 fun rememberConfiguredWebView(
     adBlocker: de.baumtv.app.adblock.AdBlocker? = null,
     okHttpClientProvider: (() -> okhttp3.OkHttpClient)? = null,
+    httpsOnly: Boolean = false,
     onUrlChanged: (String) -> Unit = {},
 ): WebView {
     val context = LocalContext.current
@@ -61,6 +62,11 @@ fun rememberConfiguredWebView(
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
+                    if (httpsOnly && url.startsWith("http://")) {
+                        val upgraded = "https://" + url.removePrefix("http://")
+                        view?.loadUrl(upgraded)
+                        return true
+                    }
                     val cleaned = adBlocker?.cleanTrackingParams(url) ?: url
                     if (cleaned != url) {
                         view?.loadUrl(cleaned)
@@ -84,6 +90,9 @@ fun rememberConfiguredWebView(
 
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
                     val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+                    if (httpsOnly && url.startsWith("http://")) {
+                        return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
                     if (adBlocker?.shouldBlock(url) == true) {
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }

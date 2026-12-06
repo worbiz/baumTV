@@ -140,6 +140,7 @@ class MainActivity : FragmentActivity() {
                             )
                         } },
                         onAppLockChange = { scope.launch { container.settings.setAppLock(it) } },
+                        onHttpsOnlyChange = { scope.launch { container.settings.setHttpsOnly(it) } },
                         onAdBlockUpdate = { scope.launch(Dispatchers.IO) { container.adBlocker.updateAll() } },
                         onBack = { showSettings = false },
                     )
@@ -148,6 +149,7 @@ class MainActivity : FragmentActivity() {
                         initialUrl = currentUrl,
                         adBlocker = container.adBlocker,
                         okHttpClientProvider = dnsClientProvider,
+                        httpsOnly = settings.httpsOnly,
                         snowflakeUsers = snowflakeUsers,
                         snowflakeRunning = snowflakeRunning,
                         onUrlChanged = { u ->
