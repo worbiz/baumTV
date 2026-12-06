@@ -132,15 +132,16 @@ fun rememberConfiguredWebView(
                         val encoding = contentType.substringAfter("charset=", "").substringBefore(";").trim().ifBlank { "utf-8" }
                         val headers = resp.headers.toMultimap().mapValues { it.value.joinToString(",") }
                             .toMutableMap()
-                        listOf("content-encoding", "transfer-encoding", "connection").forEach { headers.remove(it) }
-                        // store cookies from response
-                        headers["set-cookie"]?.let { /* handled by OkHttp cookie jar? no */ }
+                        // OkHttp transparently decompresses body; remove hop-by-hop/length/encoding headers
+                        // to avoid WebView truncation or hanging on mismatched lengths.
+                        listOf("content-encoding", "transfer-encoding", "connection", "content-length").forEach { headers.remove(it) }
                         val respCookies = resp.headers("Set-Cookie")
                         if (respCookies.isNotEmpty()) {
                             val cm = CookieManager.getInstance()
                             respCookies.forEach { cm.setCookie(url, it) }
                             cm.flush()
                         }
+                        headers.remove("set-cookie")
                         val bodyStream = resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
                         android.webkit.WebResourceResponse(mime, encoding, resp.code, resp.message.ifBlank { "OK" }, headers, bodyStream)
                     } catch (_: Throwable) {
