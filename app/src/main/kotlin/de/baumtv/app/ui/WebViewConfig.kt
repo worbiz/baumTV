@@ -1,9 +1,12 @@
 package de.baumtv.app.ui
 
 import android.app.Activity
+import android.os.Message
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,6 +26,7 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.databaseEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -31,7 +35,24 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
-            webViewClient = InterceptingWebViewClient(client)
+            settings.javaScriptCanOpenWindowsAutomatically = true
+            settings.setSupportMultipleWindows(false)
+            settings.allowContentAccess = true
+            settings.allowFileAccess = false
+            // Some video hosts block WebView UA containing "wv"; use a normal mobile UA.
+            settings.userAgentString = settings.userAgentString
+                .replace("; wv", "")
+                .replace("Version/4.0 ", "")
+
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    return false // let WebView handle
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 private var customView: View? = null
                 private var customCallback: CustomViewCallback? = null
@@ -56,13 +77,22 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
                     customCallback = null
                     this@apply.visibility = View.VISIBLE
                 }
+
+                // Handle window.open by loading in same WebView (popup blocker workaround)
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    transport.webView = view
+                    resultMsg.sendToTarget()
+                    return true
+                }
             }
         }
     }
-}
-
-class InterceptingWebViewClient(private val client: OkHttpClient) : WebViewClient() {
-    // Requests handled by WebView; proxy applied via ProxyController.
 }
 
 fun applyProxyToWebView(activity: Activity, host: String, port: Int, type: String) {
