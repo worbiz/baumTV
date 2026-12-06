@@ -107,11 +107,29 @@ class AdBlocker(private val context: Context) {
         "voeunblck.com", "jilliandescribecompany.com"
     )
 
+    // Always block known popunder/ad-redirect domains (even if adblock toggle is off)
+    private val alwaysBlock = setOf(
+        "rabon.org", "popcash.net", "popads.net", "propellerads.com", "onclicka.com",
+        "tsyndicate.com", "adsterra.com", "a-ads.com"
+    )
+
     fun shouldBlock(url: String): Boolean {
-        if (!enabled) return false
         val host = hostOf(url) ?: return false
+        if (isAlwaysBlocked(host)) return true
+        if (!enabled) return false
         if (isAllowlisted(host)) return false
         return isHostBlocked(host)
+    }
+
+    private fun isAlwaysBlocked(host: String): Boolean {
+        var h = host.lowercase()
+        while (h.isNotEmpty()) {
+            if (alwaysBlock.contains(h)) return true
+            val dot = h.indexOf('.')
+            if (dot <= 0) break
+            h = h.substring(dot + 1)
+        }
+        return false
     }
 
     private fun isAllowlisted(host: String): Boolean {
