@@ -62,6 +62,10 @@ fun rememberConfiguredWebView(
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
+                    val lower = url.lowercase()
+                    if (lower.startsWith("intent:") || lower.startsWith("vnd.youtube:") || lower.startsWith("market:")) {
+                        return true
+                    }
                     if (httpsOnly && url.startsWith("http://")) {
                         val upgraded = "https://" + url.removePrefix("http://")
                         view?.loadUrl(upgraded)
@@ -90,6 +94,39 @@ fun rememberConfiguredWebView(
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                     if (!url.isNullOrBlank()) onUrlChanged(url)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val host = try { java.net.URI(url ?: return).host?.lowercase() ?: "" } catch (_: Throwable) { "" }
+                    if (host.contains("youtube.com") || host.contains("youtube-nocookie.com")) {
+                        val js = """
+                            (function(){
+                              function dismiss(){
+                                try {
+                                  var texts = ['app öffnen','jetzt öffnen','open app','get the app','no thanks','nein danke','ablehnen','später','later','not now','weiter ohne app','continue'];
+                                  var nodes = Array.from(document.querySelectorAll('button, a, tp-yt-paper-button, yt-button-shape button, [role="button"]'));
+                                  for (var i=0;i<nodes.length;i++){
+                                    var t=(nodes[i].innerText||nodes[i].textContent||'').trim().toLowerCase();
+                                    if(!t) continue;
+                                    for (var j=0;j<texts.length;j++){
+                                      if(t === texts[j] || (t.includes(texts[j]) && t.length < 40)) { nodes[i].click(); }
+                                    }
+                                  }
+                                  var sels = ['ytm-bottom-sheet-renderer','bottom-sheet-container','tp-yt-iron-overlay-backdrop','.consent-bump-v2-lightbox','ytd-consent-bump-v2-lightbox','#consent-bump'];
+                                  sels.forEach(function(s){ document.querySelectorAll(s).forEach(function(el){ el.remove(); }); });
+                                  document.documentElement.style.overflow='auto';
+                                  document.body.style.overflow='auto';
+                                } catch(e) {}
+                              }
+                              dismiss();
+                              setTimeout(dismiss, 800);
+                              setTimeout(dismiss, 2000);
+                              setTimeout(dismiss, 4000);
+                            })();
+                        """.trimIndent()
+                        view?.evaluateJavascript(js, null)
+                    }
                 }
 
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
