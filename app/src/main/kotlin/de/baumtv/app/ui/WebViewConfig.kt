@@ -83,7 +83,7 @@ fun rememberConfiguredWebView(
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (!url.isNullOrBlank()) onUrlChanged(url)
                     view?.evaluateJavascript(
-                        "(function(){try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1';},configurable:true});Object.defineProperty(Navigator.prototype,'webdriver',{get:function(){return false;},configurable:true});}catch(e){}})();",
+                        "(function(){try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1';},configurable:true});}catch(e){}})();",
                         null
                     )
                 }
@@ -137,7 +137,10 @@ fun rememberConfiguredWebView(
                             .toMutableMap()
                         // OkHttp transparently decompresses body; remove hop-by-hop/length/encoding headers
                         // to avoid WebView truncation or hanging on mismatched lengths.
-                        listOf("content-encoding", "transfer-encoding", "connection", "content-length").forEach { headers.remove(it) }
+                        listOf(
+                            "content-encoding", "transfer-encoding", "connection", "content-length",
+                            "x-frame-options"
+                        ).forEach { headers.remove(it) }
                         val respCookies = resp.headers("Set-Cookie")
                         if (respCookies.isNotEmpty()) {
                             val cm = CookieManager.getInstance()
