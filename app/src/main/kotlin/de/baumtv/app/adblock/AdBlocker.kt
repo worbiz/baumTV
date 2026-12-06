@@ -137,10 +137,8 @@ class AdBlocker(private val context: Context) {
         val host = hostOf(url) ?: return false
         if (isAlwaysBlocked(host) || isPopupSubresourceAllowed(host)) return true
         if (isAllowlisted(host)) return false
-        val cur = currentHost?.lowercase()
-        if (cur != null && (host == cur || host.endsWith(".$cur") || cur.endsWith(".$host"))) return false
-        // Only treat cross-site blocklisted navigations as popunders when no user gesture.
-        if (!hasGesture) return isHostBlocked(host)
+        // Do not block normal navigations just because the destination host is on an adblock list.
+        // That breaks legitimate sites (e.g. rumble.com) and is too aggressive for main-frame loads.
         return false
     }
 

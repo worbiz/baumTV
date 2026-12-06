@@ -135,12 +135,16 @@ fun rememberConfiguredWebView(
                     if (httpsOnly && url.startsWith("http://")) {
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
-                    if (adBlocker?.shouldBlock(url) == true) {
+                    // Let WebView handle main-frame navigations natively (redirect/cookie flows are fragile when proxied).
+                    if (request.isForMainFrame) return null
+                    val pageHost = try { java.net.URI(view?.url ?: "").host?.lowercase() } catch (_: Throwable) { null }
+                    val reqHost = request.url?.host?.lowercase()
+                    val isFirstParty = pageHost != null && reqHost != null &&
+                        (reqHost == pageHost || reqHost.endsWith(".$pageHost") || pageHost.endsWith(".$reqHost"))
+                    if (!isFirstParty && adBlocker?.shouldBlock(url) == true) {
                         android.util.Log.d("baumTV", "blocked: $url")
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
-                    // Let WebView handle main-frame navigations natively (redirect/cookie flows are fragile when proxied).
-                    if (request.isForMainFrame) return null
                     val client = okHttpClientProvider?.invoke() ?: return super.shouldInterceptRequest(view, request)
                     val scheme = request.url?.scheme?.lowercase() ?: return null
                     if (scheme != "http" && scheme != "https") return null
