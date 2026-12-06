@@ -106,7 +106,8 @@ class AdBlocker(private val context: Context) {
         "voe.sx", "voe.to", "voe.st", "voeunblock.com", "voeunblock1.com", "voeunblock2.com",
         "voeunblck.com", "jilliandescribecompany.com",
         "serienstream.to", "s.to",
-        "llvpn.com", "ueuee.com"
+        "llvpn.com", "ueuee.com",
+        "googlevideo.com", "youtube.com", "youtubei.googleapis.com", "ytimg.com", "ggpht.com"
     )
 
     // Allow as subresource (some players require them) but block main-frame navigation.

@@ -106,6 +106,13 @@ fun rememberConfiguredWebView(
                     if (scheme != "http" && scheme != "https") return null
                     val method = request.method?.uppercase() ?: "GET"
                     if (method != "GET" && method != "HEAD") return null
+                    // Don't proxy media/range requests; let WebView handle them directly.
+                    val host = request.url?.host?.lowercase() ?: ""
+                    val hasRange = request.requestHeaders?.keys?.any { it.equals("Range", true) } == true
+                    val path = request.url?.encodedPath?.lowercase() ?: ""
+                    val isMediaHost = host.contains("googlevideo.com") || host.contains("youtube.com") || host.contains("ytimg.com")
+                    val isMedia = hasRange || isMediaHost || path.endsWith(".mp4") || path.endsWith(".webm") || path.endsWith(".m3u8") || path.endsWith(".ts") || path.endsWith(".mpd")
+                    if (isMedia) return null
                     return try {
                         val reqBuilder = okhttp3.Request.Builder().url(url).method(method, null)
                         // copy headers
