@@ -139,8 +139,14 @@ fun rememberConfiguredWebView(
                     if (request.isForMainFrame) return null
                     val pageHost = try { java.net.URI(view?.url ?: "").host?.lowercase() } catch (_: Throwable) { null }
                     val reqHost = request.url?.host?.lowercase()
-                    val isFirstParty = pageHost != null && reqHost != null &&
-                        (reqHost == pageHost || reqHost.endsWith(".$pageHost") || pageHost.endsWith(".$reqHost"))
+                    val refHost = request.requestHeaders?.entries
+                        ?.firstOrNull { it.key.equals("Referer", true) || it.key.equals("Referrer", true) }
+                        ?.value?.let { try { java.net.URI(it).host?.lowercase() } catch (_: Throwable) { null } }
+                    fun sameSite(a: String?, b: String?): Boolean {
+                        if (a.isNullOrBlank() || b.isNullOrBlank()) return false
+                        return a == b || a.endsWith(".$b") || b.endsWith(".$a")
+                    }
+                    val isFirstParty = sameSite(reqHost, pageHost) || sameSite(reqHost, refHost)
                     if (!isFirstParty && adBlocker?.shouldBlock(url) == true) {
                         android.util.Log.d("baumTV", "blocked: $url")
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
