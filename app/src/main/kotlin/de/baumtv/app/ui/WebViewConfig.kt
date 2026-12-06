@@ -77,7 +77,8 @@ fun rememberConfiguredWebView(
                         return true
                     }
                     val currentHost = try { java.net.URL(view?.url ?: "").host } catch (_: Throwable) { null }
-                    if (adBlocker?.shouldBlockMainFrame(url, currentHost) == true) {
+                    val hasGesture = request.hasGesture()
+                    if (adBlocker?.shouldBlockMainFrame(url, currentHost, hasGesture) == true) {
                         android.util.Log.d("baumTV", "blocked-mainframe: $url")
                         return true
                     }
