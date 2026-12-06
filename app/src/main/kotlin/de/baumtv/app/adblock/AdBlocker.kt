@@ -7,6 +7,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 object AdBlockLists {
     // Common uBlock Origin default lists (raw filter lists)
@@ -27,25 +29,36 @@ object AdBlockLists {
 class AdBlocker(private val context: Context) {
     private val dir = File(context.filesDir, "adblock").apply { mkdirs() }
     private val blockedHosts = ConcurrentHashMap.newKeySet<String>()
+    private val allowedHosts = ConcurrentHashMap.newKeySet<String>()
     @Volatile var enabled: Boolean = true
     @Volatile var lastUpdate: Long = 0L
-    @Volatile var ruleCount: Int = 0
+    private val _ruleCount = MutableStateFlow(0)
+    val ruleCountFlow: StateFlow<Int> = _ruleCount
+    var ruleCount: Int
+        get() = _ruleCount.value
+        private set(value) { _ruleCount.value = value }
+    @Volatile var isUpdating: Boolean = false
 
     fun loadFromDisk() {
-        val set = HashSet<String>(100_000)
+        val blocked = HashSet<String>(100_000)
+        val allowed = HashSet<String>(1024)
         dir.listFiles()?.forEach { f ->
             try {
                 f.bufferedReader().useLines { lines ->
-                    lines.forEach { line -> parseLine(line, set) }
+                    lines.forEach { line -> parseLine(line, blocked, allowed) }
                 }
             } catch (_: Throwable) {}
         }
         blockedHosts.clear()
-        blockedHosts.addAll(set)
+        blockedHosts.addAll(blocked)
+        allowedHosts.clear()
+        allowedHosts.addAll(allowed)
         ruleCount = blockedHosts.size
     }
 
     suspend fun updateAll(): Result<Int> = withContext(Dispatchers.IO) {
+        if (isUpdating) return@withContext Result.success(0)
+        isUpdating = true
         try {
             var count = 0
             AdBlockLists.DEFAULT_LISTS.forEachIndexed { idx, urlStr ->
@@ -54,8 +67,20 @@ class AdBlocker(private val context: Context) {
                     conn.connectTimeout = 15000
                     conn.readTimeout = 30000
                     conn.setRequestProperty("User-Agent", "baumTV-adblock/1.0")
+                    conn.instanceFollowRedirects = true
+                    val maxBytes = 5 * 1024 * 1024 // 5MB per list
                     conn.inputStream.use { input ->
-                        File(dir, "list_$idx.txt").outputStream().use { out -> input.copyTo(out) }
+                        File(dir, "list_$idx.txt").outputStream().use { out ->
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val r = input.read(buf)
+                                if (r <= 0) break
+                                total += r
+                                if (total > maxBytes) break
+                                out.write(buf, 0, r)
+                            }
+                        }
                     }
                     conn.disconnect()
                     count++
@@ -66,6 +91,8 @@ class AdBlocker(private val context: Context) {
             Result.success(count)
         } catch (t: Throwable) {
             Result.failure(t)
+        } finally {
+            isUpdating = false
         }
     }
 
@@ -78,6 +105,7 @@ class AdBlocker(private val context: Context) {
     private fun isHostBlocked(host: String): Boolean {
         var h = host.lowercase()
         while (h.isNotEmpty()) {
+            if (allowedHosts.contains(h)) return false
             if (blockedHosts.contains(h)) return true
             val dot = h.indexOf('.')
             if (dot <= 0) break
@@ -96,33 +124,37 @@ class AdBlocker(private val context: Context) {
         }
     }
 
-    private fun parseLine(raw: String, out: MutableSet<String>) {
+    private fun parseLine(raw: String, blocked: MutableSet<String>, allowed: MutableSet<String>) {
         val line = raw.trim()
         if (line.isEmpty()) return
-        if (line.startsWith("!") || line.startsWith("[") || line.startsWith("#") || line.startsWith("@@")) return
+        if (line.startsWith("!") || line.startsWith("[") || line.startsWith("#")) return
+        if (line.startsWith("@@")) {
+            val rest = line.removePrefix("@@").removePrefix("||")
+            val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
+            if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ')) allowed.add(domain)
+            return
+        }
         // hosts format
         if (line.startsWith("0.0.0.0 ") || line.startsWith("127.0.0.1 ")) {
             val host = line.split(Regex("\\s+")).getOrNull(1)?.lowercase() ?: return
-            if (host != "localhost" && host.contains('.')) out.add(host)
+            if (host != "localhost" && host != "0.0.0.0" && host.contains('.')) blocked.add(host)
             return
         }
         // ABP domain rule: ||domain^
         if (line.startsWith("||")) {
             val rest = line.removePrefix("||")
-            val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }
-                .lowercase()
+            val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
             if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ')) {
-                // only block if it's a plain domain rule (no path selector complexity)
                 val after = rest.removePrefix(domain)
                 if (after.startsWith("^") || after.startsWith("/") || after.startsWith("$") || after.isEmpty()) {
-                    out.add(domain)
+                    blocked.add(domain)
                 }
             }
             return
         }
         // plain domain
         if (!line.contains('/') && !line.contains('*') && line.contains('.') && !line.contains(' ')) {
-            out.add(line.lowercase())
+            blocked.add(line.lowercase())
         }
     }
 

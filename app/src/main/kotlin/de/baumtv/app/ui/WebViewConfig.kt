@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 
 
@@ -29,7 +30,6 @@ fun rememberConfiguredWebView(
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.databaseEnabled = true
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.mediaPlaybackRequiresUserGesture = false
@@ -40,8 +40,15 @@ fun rememberConfiguredWebView(
             settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = true
             settings.setSupportMultipleWindows(false)
-            settings.allowContentAccess = true
+            settings.allowContentAccess = false
             settings.allowFileAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            @Suppress("DEPRECATION")
+            settings.databaseEnabled = false
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+                WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
+            }
             settings.userAgentString = settings.userAgentString
                 .replace("; wv", "")
                 .replace("Version/4.0 ", "")
@@ -131,12 +138,13 @@ fun rememberConfiguredWebView(
     }
 }
 
+private val proxyExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+
 fun applyProxyToWebView(activity: Activity, host: String, port: Int, type: String) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
     val controller = ProxyController.getInstance()
-    val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     if (type == "NONE" || host.isBlank()) {
-        controller.clearProxyOverride(executor, Runnable {})
+        runCatching { controller.clearProxyOverride(proxyExecutor, Runnable {}) }
         return
     }
     val proxyUrl = when (type) {
@@ -145,8 +153,6 @@ fun applyProxyToWebView(activity: Activity, host: String, port: Int, type: Strin
         "SOCKS4", "SOCKS5" -> "socks://$host:$port"
         else -> null
     } ?: return
-    val builder = ProxyConfig.Builder()
-    builder.addProxyRule(proxyUrl)
-    val proxyConfig = builder.build()
-    controller.setProxyOverride(proxyConfig, executor, Runnable {})
+    val proxyConfig = ProxyConfig.Builder().addProxyRule(proxyUrl).build()
+    runCatching { controller.setProxyOverride(proxyConfig, proxyExecutor, Runnable {}) }
 }

@@ -44,6 +44,7 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
+            val adBlockRuleCount by container.adBlocker.ruleCountFlow.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
             var currentUrl by remember { mutableStateOf("https://www.whoer.net") }
             var history by remember { mutableStateOf(listOf<String>()) }
@@ -53,8 +54,11 @@ class MainActivity : FragmentActivity() {
             var snowflakeRunning by remember { mutableStateOf(true) }
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                if (container.adBlocker.ruleCount == 0) {
-                    container.adBlocker.updateAll()
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    container.adBlocker.loadFromDisk()
+                    if (container.adBlocker.ruleCount == 0) {
+                        container.adBlocker.updateAll()
+                    }
                 }
             }
             androidx.compose.runtime.LaunchedEffect(snowflakeRunning) {
@@ -118,14 +122,14 @@ class MainActivity : FragmentActivity() {
                 if (showSettings) {
                     SettingsScreen(
                         settings = settings,
-                        adBlockRuleCount = container.adBlocker.ruleCount,
+                        adBlockRuleCount = adBlockRuleCount,
                         onThemeChange = { scope.launch { container.settings.setTheme(it) } },
                         onProxyChange = { t, h, p -> scope.launch { container.settings.setProxy(de.baumtv.app.data.settings.ProxySettings(t, h, p)) } },
                         onDnsChange = { scope.launch { container.settings.setDns(it) } },
                         onSecurityLevelChange = { scope.launch { container.settings.setSecurityLevel(it) } },
                         onAlgorithmChange = { scope.launch { container.settings.setAlgorithm(it) } },
                         onPassphraseChange = { scope.launch { container.settings.setPassphrase(it) } },
-                        onGenerateKey = { scope.launch {
+                        onGenerateKey = { scope.launch(Dispatchers.IO) {
                             container.vault.generateKey(
                                 runCatching { de.baumtv.app.data.settings.SecurityLevel.valueOf(settings.securityLevel) }.getOrDefault(de.baumtv.app.data.settings.SecurityLevel.L128),
                                 runCatching { de.baumtv.app.data.settings.KeyAlgorithm.valueOf(settings.algorithm) }.getOrDefault(de.baumtv.app.data.settings.KeyAlgorithm.RSA)
@@ -155,7 +159,17 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onStop() {
+        if (isFinishing) clearBrowsingData()
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        clearBrowsingData()
+        super.onDestroy()
+    }
+
+    private fun clearBrowsingData() {
         try {
             snowflakeWebView?.stopLoading()
             snowflakeWebView?.destroy()
@@ -166,14 +180,15 @@ class MainActivity : FragmentActivity() {
             cookieManager.removeAllCookies(null)
             cookieManager.flush()
             WebStorage.getInstance().deleteAllData()
+        } catch (_: Throwable) {}
+        try {
             val w = WebView(this)
             w.clearCache(true)
             w.clearHistory()
             w.destroy()
         } catch (_: Throwable) {}
-        // Clear app cache dir
         try { cacheDir.deleteRecursively() } catch (_: Throwable) {}
         try { File(filesDir, "webview").deleteRecursively() } catch (_: Throwable) {}
-        super.onDestroy()
+        try { File(filesDir, "app_webview").deleteRecursively() } catch (_: Throwable) {}
     }
 }

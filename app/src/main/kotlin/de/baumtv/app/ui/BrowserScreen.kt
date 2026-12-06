@@ -47,7 +47,6 @@ fun BrowserScreen(
 ) {
     var input by remember { mutableStateOf(initialUrl) }
     var lastLoaded by remember { mutableStateOf("") }
-    var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
 
     var canGoBack by remember { mutableStateOf(false) }
     val holder = remember { arrayOfNulls<android.webkit.WebView>(1) }
@@ -58,10 +57,8 @@ fun BrowserScreen(
     })
     holder[0] = webView
     DisposableEffect(webView) {
-        webViewRef = webView
         onDispose {
-            webView.stopLoading()
-            webView.destroy()
+            try { webView.stopLoading(); webView.destroy() } catch (_: Throwable) {}
         }
     }
 
