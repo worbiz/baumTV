@@ -1,5 +1,6 @@
 package de.baumtv.app.net
 
+import android.webkit.CookieManager
 import de.baumtv.app.data.settings.DnsProvider
 import de.baumtv.app.data.settings.PersistedSettings
 import de.baumtv.app.data.settings.ProxySettings
@@ -21,8 +22,19 @@ object ProxyDnsConfig {
         return OkHttpClient.Builder()
             .proxy(proxy)
             .dns(dns)
-            .followRedirects(false)
-            .followSslRedirects(false)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addNetworkInterceptor { chain ->
+                val resp = chain.proceed(chain.request())
+                val cookies = resp.headers("Set-Cookie")
+                if (cookies.isNotEmpty()) {
+                    val cm = CookieManager.getInstance()
+                    val url = chain.request().url.toString()
+                    cookies.forEach { cm.setCookie(url, it) }
+                    cm.flush()
+                }
+                resp
+            }
             .build()
     }
 
