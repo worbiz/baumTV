@@ -7,7 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.fragment.app.FragmentActivity
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +17,7 @@ import de.baumtv.app.BaumTvApp
 import de.baumtv.app.data.settings.ThemeMode
 import de.baumtv.app.data.vault.VaultData
 import de.baumtv.app.ui.theme.BaumTvTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -24,7 +25,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         val container = (application as BaumTvApp).container
         setContent {
-            val settings by container.settings.settings.collectAsState()
+            val settings by container.settings.settings.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
             var currentUrl by remember { mutableStateOf("https://www.whoer.net") }
             var history by remember { mutableStateOf(listOf<String>()) }
@@ -95,12 +96,13 @@ class MainActivity : FragmentActivity() {
                     )
                 } else {
                     BrowserScreen(
-                        url = currentUrl,
-                        onUrlChange = { currentUrl = it },
-                        onNavigate = { u ->
+                        initialUrl = currentUrl,
+                        onUrlChanged = { u ->
                             currentUrl = u
-                            history = (history + u).takeLast(50)
-                            scope.launch { container.vault.encryptAndStore(VaultData(settings, history)) }
+                            if (u.isNotBlank()) {
+                                history = (history + u).takeLast(50)
+                                scope.launch(Dispatchers.IO) { container.vault.encryptAndStore(VaultData(settings, history)) }
+                            }
                         },
                         onOpenSettings = { showSettings = true },
                     )

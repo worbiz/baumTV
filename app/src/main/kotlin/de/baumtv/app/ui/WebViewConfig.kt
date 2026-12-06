@@ -17,10 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
-import okhttp3.OkHttpClient
+
 
 @Composable
-fun rememberConfiguredWebView(client: OkHttpClient): WebView {
+fun rememberConfiguredWebView(onUrlChanged: (String) -> Unit = {}): WebView {
     val context = LocalContext.current
     return remember {
         WebView(context).apply {
@@ -39,7 +39,6 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
             settings.setSupportMultipleWindows(false)
             settings.allowContentAccess = true
             settings.allowFileAccess = false
-            // Some video hosts block WebView UA containing "wv"; use a normal mobile UA.
             settings.userAgentString = settings.userAgentString
                 .replace("; wv", "")
                 .replace("Version/4.0 ", "")
@@ -50,7 +49,15 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    return false // let WebView handle
+                    return false
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (!url.isNullOrBlank()) onUrlChanged(url)
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    if (!url.isNullOrBlank()) onUrlChanged(url)
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -78,7 +85,6 @@ fun rememberConfiguredWebView(client: OkHttpClient): WebView {
                     this@apply.visibility = View.VISIBLE
                 }
 
-                // Handle window.open by loading in same WebView (popup blocker workaround)
                 override fun onCreateWindow(
                     view: WebView?,
                     isDialog: Boolean,
