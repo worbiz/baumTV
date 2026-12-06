@@ -138,6 +138,8 @@ fun rememberConfiguredWebView(
                         android.util.Log.d("baumTV", "blocked: $url")
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
+                    // Let WebView handle main-frame navigations natively (redirect/cookie flows are fragile when proxied).
+                    if (request.isForMainFrame) return null
                     val client = okHttpClientProvider?.invoke() ?: return super.shouldInterceptRequest(view, request)
                     val scheme = request.url?.scheme?.lowercase() ?: return null
                     if (scheme != "http" && scheme != "https") return null
