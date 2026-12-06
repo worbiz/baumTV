@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">baumTV</string>
+
+    <string name="url_hint">URL eingeben</string>
+    <string name="go">Los</string>
+    <string name="back">Zurück</string>
+    <string name="forward">Vor</string>
+    <string name="reload">Neu laden</string>
+    <string name="settings">Einstellungen</string>
+    <string name="close">Schließen</string>
+
+    <string name="theme">Design</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+
+    <string name="proxy">Proxy</string>
+    <string name="proxy_none">Kein Proxy</string>
+    <string name="proxy_type">Typ</string>
+    <string name="proxy_host">Host</string>
+    <string name="proxy_port">Port</string>
+
+    <string name="dns">DNS</string>
+    <string name="dns_system">System (Standard)</string>
+    <string name="dns_quad9">Quad9</string>
+    <string name="dns_mullvad">Mullvad</string>
+    <string name="dns_adguard">AdGuard</string>
+    <string name="dns_digitalcourage">Digitalcourage</string>
+
+    <string name="vault">OpenPGP-Vault</string>
+    <string name="security_level">Sicherheitsniveau</string>
+    <string name="algorithm">Algorithmus</string>
+    <string name="generate_key">Schlüssel generieren</string>
+    <string name="passphrase">Passphrase</string>
+    <string name="key_fingerprint">Fingerabdruck: %1$s</string>
+    <string name="no_key">Noch kein Schlüssel vorhanden</string>
+    <string name="key_generated">Schlüssel generiert</string>
+
+    <string name="security_80">80 Bit</string>
+    <string name="security_112">112 Bit</string>
+    <string name="security_128">128 Bit</string>
+    <string name="security_192">192 Bit</string>
+    <string name="security_256">256 Bit</string>
+
+    <string name="algo_rsa">RSA</string>
+    <string name="algo_ecdh">ECDH/ECDSA</string>
+
+    <string name="default_url">https://www.whoer.net</string>
+    <string name="banner_desc">baumTV</string>
+</resources>
