@@ -108,7 +108,8 @@ class AdBlocker(private val context: Context) {
         "serienstream.to", "s.to",
         "llvpn.com", "ueuee.com",
         "googlevideo.com", "youtube.com", "youtube-nocookie.com", "youtubei.googleapis.com",
-        "ytimg.com", "ggpht.com", "gstatic.com", "googleapis.com", "googleusercontent.com"
+        "ytimg.com", "ggpht.com", "gstatic.com", "googleapis.com", "googleusercontent.com",
+        "accounts.google.com", "consent.youtube.com", "consent.google.com", "play.google.com"
     )
 
     // Allow as subresource (some players require them) but block main-frame navigation.
