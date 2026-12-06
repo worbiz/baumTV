@@ -1,6 +1,9 @@
 package de.baumtv.app.ui
 
 import android.os.Bundle
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import android.webkit.WebView
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -18,12 +21,27 @@ import de.baumtv.app.data.settings.ThemeMode
 import de.baumtv.app.data.vault.VaultData
 import de.baumtv.app.ui.theme.BaumTvTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : FragmentActivity() {
+    private var snowflakeWebView: WebView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as BaumTvApp).container
+
+        // Snowflake: load snowflake badge page in a hidden WebView to contribute as proxy.
+        snowflakeWebView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            webViewClient = android.webkit.WebViewClient()
+            webChromeClient = android.webkit.WebChromeClient()
+            loadUrl("https://snowflake.torproject.org/embed.html")
+        }
+
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
@@ -31,6 +49,27 @@ class MainActivity : FragmentActivity() {
             var history by remember { mutableStateOf(listOf<String>()) }
             var showSettings by remember { mutableStateOf(false) }
             var unlocked by remember { mutableStateOf(!settings.appLockEnabled) }
+            var snowflakeUsers by remember { mutableStateOf(0) }
+            var snowflakeRunning by remember { mutableStateOf(true) }
+
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (container.adBlocker.ruleCount == 0) {
+                    container.adBlocker.updateAll()
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(snowflakeRunning) {
+                while (snowflakeRunning) {
+                    try {
+                        snowflakeWebView?.evaluateJavascript(
+                            "(function(){var t=document.body?document.body.innerText:''; var m=t.match(/(\\d+)\\s+user/); return m?m[1]:'0';})()"
+                        ) { value ->
+                            val n = value?.trim('"')?.toIntOrNull() ?: 0
+                            if (n > 0) snowflakeUsers = n
+                        }
+                    } catch (_: Throwable) {}
+                    delay(5000)
+                }
+            }
 
             val themeMode = runCatching { ThemeMode.valueOf(settings.theme) }.getOrDefault(ThemeMode.SYSTEM)
 
@@ -79,6 +118,7 @@ class MainActivity : FragmentActivity() {
                 if (showSettings) {
                     SettingsScreen(
                         settings = settings,
+                        adBlockRuleCount = container.adBlocker.ruleCount,
                         onThemeChange = { scope.launch { container.settings.setTheme(it) } },
                         onProxyChange = { t, h, p -> scope.launch { container.settings.setProxy(de.baumtv.app.data.settings.ProxySettings(t, h, p)) } },
                         onDnsChange = { scope.launch { container.settings.setDns(it) } },
@@ -92,11 +132,15 @@ class MainActivity : FragmentActivity() {
                             )
                         } },
                         onAppLockChange = { scope.launch { container.settings.setAppLock(it) } },
+                        onAdBlockUpdate = { scope.launch(Dispatchers.IO) { container.adBlocker.updateAll() } },
                         onBack = { showSettings = false },
                     )
                 } else {
                     BrowserScreen(
                         initialUrl = currentUrl,
+                        adBlocker = container.adBlocker,
+                        snowflakeUsers = snowflakeUsers,
+                        snowflakeRunning = snowflakeRunning,
                         onUrlChanged = { u ->
                             currentUrl = u
                             if (u.isNotBlank()) {
@@ -109,5 +153,27 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        try {
+            snowflakeWebView?.stopLoading()
+            snowflakeWebView?.destroy()
+            snowflakeWebView = null
+        } catch (_: Throwable) {}
+        try {
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.removeAllCookies(null)
+            cookieManager.flush()
+            WebStorage.getInstance().deleteAllData()
+            val w = WebView(this)
+            w.clearCache(true)
+            w.clearHistory()
+            w.destroy()
+        } catch (_: Throwable) {}
+        // Clear app cache dir
+        try { cacheDir.deleteRecursively() } catch (_: Throwable) {}
+        try { File(filesDir, "webview").deleteRecursively() } catch (_: Throwable) {}
+        super.onDestroy()
     }
 }

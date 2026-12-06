@@ -20,7 +20,10 @@ import androidx.webkit.WebViewFeature
 
 
 @Composable
-fun rememberConfiguredWebView(onUrlChanged: (String) -> Unit = {}): WebView {
+fun rememberConfiguredWebView(
+    adBlocker: de.baumtv.app.adblock.AdBlocker? = null,
+    onUrlChanged: (String) -> Unit = {},
+): WebView {
     val context = LocalContext.current
     return remember {
         WebView(context).apply {
@@ -49,20 +52,47 @@ fun rememberConfiguredWebView(onUrlChanged: (String) -> Unit = {}): WebView {
 
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    val cleaned = adBlocker?.cleanTrackingParams(url) ?: url
+                    if (cleaned != url) {
+                        view?.loadUrl(cleaned)
+                        return true
+                    }
+                    if (adBlocker?.shouldBlock(url) == true) return true
                     return false
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     if (!url.isNullOrBlank()) onUrlChanged(url)
+                    view?.evaluateJavascript(
+                        "(function(){try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1';},configurable:true});Object.defineProperty(Navigator.prototype,'webdriver',{get:function(){return false;},configurable:true});}catch(e){}})();",
+                        null
+                    )
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                     if (!url.isNullOrBlank()) onUrlChanged(url)
                 }
+
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
+                    if (adBlocker?.shouldBlock(url) == true) {
+                        return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 private var customView: View? = null
                 private var customCallback: CustomViewCallback? = null
+
+                override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
+                    callback?.invoke(origin, false, false)
+                }
+
+                override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                    request?.deny()
+                }
 
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     if (view == null) return

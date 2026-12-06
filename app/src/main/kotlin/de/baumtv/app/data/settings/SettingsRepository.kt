@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, NEON }
 enum class ProxyType { NONE, HTTP, HTTPS, SOCKS4, SOCKS5 }
 enum class DnsProvider { SYSTEM, QUAD9, MULLVAD, ADGUARD, DIGITALCOURAGE }
 enum class SecurityLevel { L80, L112, L128, L192, L256 }

@@ -30,6 +30,7 @@ import de.baumtv.app.data.settings.ThemeMode
 @Composable
 fun SettingsScreen(
     settings: PersistedSettings,
+    adBlockRuleCount: Int = 0,
     onThemeChange: (ThemeMode) -> Unit,
     onProxyChange: (ProxyType, String, Int) -> Unit,
     onDnsChange: (DnsProvider) -> Unit,
@@ -38,6 +39,7 @@ fun SettingsScreen(
     onPassphraseChange: (String) -> Unit,
     onGenerateKey: () -> Unit,
     onAppLockChange: (Boolean) -> Unit,
+    onAdBlockUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
     var proxyType by remember(settings) { mutableStateOf(runCatching { ProxyType.valueOf(settings.proxyType) }.getOrDefault(ProxyType.NONE)) }
@@ -94,6 +96,14 @@ fun SettingsScreen(
             Switch(checked = settings.appLockEnabled, onCheckedChange = { onAppLockChange(it) })
             Text(if (settings.appLockEnabled) "Aktiviert" else "Deaktiviert")
         }
+
+        Text("Adblock / Datenschutz")
+        Text("Regeln aktiv: $adBlockRuleCount (uBlock-Origin-Listen)")
+        Button(onClick = onAdBlockUpdate) { Text("Adblock-Update (alle Listen)") }
+        Text("Do Not Track: an")
+        Text("Tracking-Parameter werden entfernt, Tracker/Ads blockiert.")
+        Text("Kamera/Mikrofon/Standort: blockiert.")
+        Text("Cookies/Cache/Verlauf: werden beim Schließen gelöscht.")
     }
 }
 

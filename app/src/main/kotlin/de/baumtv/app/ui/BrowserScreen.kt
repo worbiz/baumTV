@@ -4,11 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +39,9 @@ fun normalizeUrl(input: String): String {
 @Composable
 fun BrowserScreen(
     initialUrl: String,
+    adBlocker: de.baumtv.app.adblock.AdBlocker? = null,
+    snowflakeUsers: Int = 0,
+    snowflakeRunning: Boolean = false,
     onUrlChanged: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -46,7 +51,7 @@ fun BrowserScreen(
 
     var canGoBack by remember { mutableStateOf(false) }
     val holder = remember { arrayOfNulls<android.webkit.WebView>(1) }
-    val webView = rememberConfiguredWebView(onUrlChanged = { newUrl ->
+    val webView = rememberConfiguredWebView(adBlocker = adBlocker, onUrlChanged = { newUrl ->
         input = newUrl
         canGoBack = holder[0]?.canGoBack() == true
         onUrlChanged(newUrl)
@@ -69,7 +74,7 @@ fun BrowserScreen(
         if (u.isBlank()) return
         input = u
         if (webView.url != u) {
-            webView.loadUrl(u)
+            webView.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
             lastLoaded = u
             onUrlChanged(u)
         }
@@ -94,6 +99,15 @@ fun BrowserScreen(
                 }
             },
             actions = {
+                // Snowflake indicator
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.AcUnit,
+                        contentDescription = "Snowflake",
+                        tint = if (snowflakeRunning) androidx.compose.ui.graphics.Color(0xFF7DD3FC) else androidx.compose.ui.graphics.Color.Gray
+                    )
+                    Text(text = snowflakeUsers.toString(), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                }
                 IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Vor")
                 }
@@ -112,7 +126,7 @@ fun BrowserScreen(
             factory = {
                 if (lastLoaded.isBlank()) {
                     val u = normalizeUrl(initialUrl)
-                    webView.loadUrl(u)
+                    webView.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
                     lastLoaded = u
                 }
                 webView
