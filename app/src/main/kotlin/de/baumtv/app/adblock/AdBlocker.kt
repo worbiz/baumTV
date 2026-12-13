@@ -206,7 +206,11 @@ class AdBlocker(private val context: Context) {
         if (line.startsWith("@@")) {
             val rest = line.removePrefix("@@").removePrefix("||")
             val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
-            if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ')) allowed.add(domain)
+            val after = rest.removePrefix(domain)
+            // Same anchoring rule as below: a path-scoped exception (e.g.
+            // @@||example.com/tracker.js) must not allowlist the whole host.
+            if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ') &&
+                (after.isEmpty() || after.startsWith("^"))) allowed.add(domain)
             return
         }
         // hosts format
@@ -221,7 +225,11 @@ class AdBlocker(private val context: Context) {
             val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
             if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ')) {
                 val after = rest.removePrefix(domain)
-                if (after.startsWith("^") || after.startsWith("/") || after.startsWith("$") || after.isEmpty()) {
+                // Only rules that anchor the whole host (||domain, ||domain^, ||domain^$...)
+                // may block the host. Path-scoped rules such as
+                // ||www.google.com/url?q=$urlskip=?q must NOT block every request to the
+                // host - that overblocked www.google.com and broke YouTube playback.
+                if (after.isEmpty() || after.startsWith("^")) {
                     blocked.add(domain)
                 }
             }

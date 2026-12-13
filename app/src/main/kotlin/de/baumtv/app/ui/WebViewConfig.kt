@@ -145,6 +145,33 @@ fun rememberConfiguredWebView(
                               setTimeout(dismiss, 800);
                               setTimeout(dismiss, 2000);
                               setTimeout(dismiss, 4000);
+                              // This WebView build reports "orientation: landscape" to CSS
+                              // media queries even in portrait (a device/WebView bug).
+                              // YouTube therefore applies
+                              //   @media (max-width:930px) and (orientation:landscape)
+                              // which shrinks the inline player to calc(56.25% - 96px).
+                              // Force the normal 16:9 portrait height while we are really
+                              // portrait and not in fullscreen.
+                              function fixPlayerSize(){
+                                try {
+                                  var portrait = window.innerWidth < window.innerHeight;
+                                  var fullscreen = !!document.fullscreenElement;
+                                  var st = document.getElementById('baum-player-size-fix');
+                                  if (portrait && !fullscreen) {
+                                    if (!st) {
+                                      st = document.createElement('style');
+                                      st.id = 'baum-player-size-fix';
+                                      st.textContent = '.player-container .player-size, ytm-watch .player-size { padding-bottom: 56.25% !important; }';
+                                      (document.head || document.documentElement).appendChild(st);
+                                    }
+                                  } else if (st) {
+                                    st.remove();
+                                  }
+                                } catch(e) {}
+                              }
+                              fixPlayerSize();
+                              window.addEventListener('resize', fixPlayerSize);
+                              document.addEventListener('fullscreenchange', fixPlayerSize);
                             })();
                         """.trimIndent()
                         view?.evaluateJavascript(js, null)
