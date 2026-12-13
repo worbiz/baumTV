@@ -106,7 +106,6 @@ class AdBlocker(private val context: Context) {
         "voe.sx", "voe.to", "voe.st", "voeunblock.com", "voeunblock1.com", "voeunblock2.com",
         "voeunblck.com", "jilliandescribecompany.com",
         "serienstream.to", "s.to",
-        "llvpn.com", "ueuee.com",
         "googlevideo.com", "youtube.com", "youtube-nocookie.com", "youtubei.googleapis.com",
         "ytimg.com", "ggpht.com", "gstatic.com", "googleapis.com", "googleusercontent.com",
         "accounts.google.com", "consent.youtube.com", "consent.google.com", "play.google.com"
@@ -120,7 +119,10 @@ class AdBlocker(private val context: Context) {
     // Always block known popunder/ad-redirect domains (even if adblock toggle is off)
     private val alwaysBlock = setOf(
         "rabon.org", "popcash.net", "popads.net", "propellerads.com", "onclicka.com",
-        "tsyndicate.com", "adsterra.com", "a-ads.com"
+        "tsyndicate.com", "adsterra.com", "a-ads.com",
+        // Popunder scripts/targets seen on video hosts (S.to, VOE)
+        "llvpn.com", "ueuee.com", "flugpate.org", "ablelaunchshorts.com",
+        "lowlandremediatecold.com"
     )
 
     fun shouldBlock(url: String): Boolean {

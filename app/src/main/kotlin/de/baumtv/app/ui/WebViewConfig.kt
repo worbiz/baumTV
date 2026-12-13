@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 
@@ -29,6 +30,7 @@ fun rememberConfiguredWebView(
 ): WebView {
     val context = LocalContext.current
     return remember {
+        val currentPageUrl = java.util.concurrent.atomic.AtomicReference<String?>(null)
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -41,6 +43,9 @@ fun rememberConfiguredWebView(
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
             settings.javaScriptCanOpenWindowsAutomatically = false
+            // Single-window mode. Popunders are neutralised in JavaScript at document
+            // start (see NEW_WINDOW_BLOCKER_JS) so window.open() never navigates this
+            // WebView away from the page the user is watching.
             settings.setSupportMultipleWindows(false)
             settings.allowContentAccess = false
             settings.allowFileAccess = false
@@ -59,6 +64,16 @@ fun rememberConfiguredWebView(
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
 
+            // Neutralise window.open() before any page script runs. Video hosts (VOE,
+            // S.to, ...) use popunder scripts that call window.open() on page load and
+            // on the play click. With single-window mode that navigation replaces the
+            // player page with an ad, so the video never starts.
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                runCatching {
+                    WebViewCompat.addDocumentStartJavaScript(this, NEW_WINDOW_BLOCKER_JS, setOf("*"))
+                }
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
@@ -76,7 +91,7 @@ fun rememberConfiguredWebView(
                         view?.loadUrl(cleaned)
                         return true
                     }
-                    val currentHost = try { java.net.URL(view?.url ?: "").host } catch (_: Throwable) { null }
+                    val currentHost = try { java.net.URL(currentPageUrl.get() ?: "").host } catch (_: Throwable) { null }
                     val hasGesture = request.hasGesture()
                     if (adBlocker?.shouldBlockMainFrame(url, currentHost, hasGesture) == true) {
                         android.util.Log.d("baumTV", "blocked-mainframe: $url")
@@ -86,7 +101,10 @@ fun rememberConfiguredWebView(
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    if (!url.isNullOrBlank()) onUrlChanged(url)
+                    if (!url.isNullOrBlank()) {
+                        currentPageUrl.set(url)
+                        onUrlChanged(url)
+                    }
                     view?.evaluateJavascript(
                         "(function(){try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1';},configurable:true});}catch(e){}})();",
                         null
@@ -94,7 +112,10 @@ fun rememberConfiguredWebView(
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                    if (!url.isNullOrBlank()) onUrlChanged(url)
+                    if (!url.isNullOrBlank()) {
+                        currentPageUrl.set(url)
+                        onUrlChanged(url)
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -137,7 +158,7 @@ fun rememberConfiguredWebView(
                     }
                     // Let WebView handle main-frame navigations natively (redirect/cookie flows are fragile when proxied).
                     if (request.isForMainFrame) return null
-                    val pageHost = try { java.net.URI(view?.url ?: "").host?.lowercase() } catch (_: Throwable) { null }
+                    val pageHost = try { java.net.URI(currentPageUrl.get() ?: "").host?.lowercase() } catch (_: Throwable) { null }
                     val reqHost = request.url?.host?.lowercase()
                     val refHost = request.requestHeaders?.entries
                         ?.firstOrNull { it.key.equals("Referer", true) || it.key.equals("Referrer", true) }
@@ -210,6 +231,19 @@ fun rememberConfiguredWebView(
                 private var customView: View? = null
                 private var customCallback: CustomViewCallback? = null
 
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    // Block JavaScript popups/popunders. Video hosts (VOE etc.) use
+                    // window.open() for ads; allowing a new window here would either
+                    // replace the player (single-window mode) or open ad tabs.
+                    android.util.Log.d("baumTV", "blocked-popup: gesture=$isUserGesture")
+                    return false
+                }
+
                 override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
                     callback?.invoke(origin, false, false)
                 }
@@ -246,6 +280,31 @@ fun rememberConfiguredWebView(
 }
 
 private val proxyExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+
+/**
+ * Returns a harmless fake window so popunder scripts believe they opened an ad tab.
+ * Setting location/document/window properties on the stub is a no-op, which keeps the
+ * current page (and its video player) alive.
+ */
+private val NEW_WINDOW_BLOCKER_JS = """
+(function(){
+  try {
+    var stub = function(){
+      var w = {
+        closed: false, opener: window, name: '',
+        focus: function(){}, blur: function(){}, close: function(){ w.closed = true; },
+        postMessage: function(){}, alert: function(){}, print: function(){},
+        moveTo: function(){}, resizeTo: function(){}, scrollTo: function(){},
+        location: { href: 'about:blank', assign: function(){}, replace: function(){}, toString: function(){ return 'about:blank'; } },
+        document: { write: function(){}, writeln: function(){}, open: function(){}, close: function(){}, body: {}, documentElement: {} },
+        addEventListener: function(){}, removeEventListener: function(){}
+      };
+      return w;
+    };
+    Object.defineProperty(window, 'open', { value: stub, writable: true, configurable: true });
+  } catch (e) {}
+})();
+""".trimIndent()
 
 fun applyProxyToWebView(activity: Activity, host: String, port: Int, type: String) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) return
