@@ -49,7 +49,13 @@ class AdBlocker(private val context: Context) {
         dir.listFiles()?.forEach { f ->
             try {
                 f.bufferedReader().useLines { lines ->
-                    lines.forEach { line -> parseLine(line, blocked, allowed) }
+                    lines.forEach { line ->
+                        when (val r = AdBlockListParser.parse(line)) {
+                            is ParsedFilterLine.Block -> blocked.add(r.domain)
+                            is ParsedFilterLine.Allow -> allowed.add(r.domain)
+                            ParsedFilterLine.Ignore -> {}
+                        }
+                    }
                 }
             } catch (_: Throwable) {}
         }
@@ -144,47 +150,20 @@ class AdBlocker(private val context: Context) {
         return false
     }
 
-    private fun isPopupSubresourceAllowed(host: String): Boolean {
-        var h = host.lowercase()
-        while (h.isNotEmpty()) {
-            if (popupButAllowSubresource.contains(h)) return true
-            val dot = h.indexOf('.')
-            if (dot <= 0) break
-            h = h.substring(dot + 1)
-        }
-        return false
-    }
+    private fun isPopupSubresourceAllowed(host: String): Boolean =
+        HostMatcher.containsAny(host, popupButAllowSubresource)
 
-    private fun isAlwaysBlocked(host: String): Boolean {
-        var h = host.lowercase()
-        while (h.isNotEmpty()) {
-            if (alwaysBlock.contains(h)) return true
-            val dot = h.indexOf('.')
-            if (dot <= 0) break
-            h = h.substring(dot + 1)
-        }
-        return false
-    }
+    private fun isAlwaysBlocked(host: String): Boolean =
+        HostMatcher.containsAny(host, alwaysBlock)
 
-    private fun isAllowlisted(host: String): Boolean {
-        var h = host.lowercase()
-        while (h.isNotEmpty()) {
-            if (allowlist.contains(h)) return true
-            val dot = h.indexOf('.')
-            if (dot <= 0) break
-            h = h.substring(dot + 1)
-        }
-        return false
-    }
+    private fun isAllowlisted(host: String): Boolean =
+        HostMatcher.containsAny(host, allowlist)
 
     private fun isHostBlocked(host: String): Boolean {
-        var h = host.lowercase()
-        while (h.isNotEmpty()) {
+        // Order matters: an allowed suffix short-circuits before a blocked one.
+        for (h in HostMatcher.suffixes(host)) {
             if (allowedHosts.contains(h)) return false
             if (blockedHosts.contains(h)) return true
-            val dot = h.indexOf('.')
-            if (dot <= 0) break
-            h = h.substring(dot + 1)
         }
         return false
     }
@@ -199,65 +178,4 @@ class AdBlocker(private val context: Context) {
         }
     }
 
-    private fun parseLine(raw: String, blocked: MutableSet<String>, allowed: MutableSet<String>) {
-        val line = raw.trim()
-        if (line.isEmpty()) return
-        if (line.startsWith("!") || line.startsWith("[") || line.startsWith("#")) return
-        if (line.startsWith("@@")) {
-            val rest = line.removePrefix("@@").removePrefix("||")
-            val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
-            val after = rest.removePrefix(domain)
-            // Same anchoring rule as below: a path-scoped exception (e.g.
-            // @@||example.com/tracker.js) must not allowlist the whole host.
-            if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ') &&
-                (after.isEmpty() || after.startsWith("^"))) allowed.add(domain)
-            return
-        }
-        // hosts format
-        if (line.startsWith("0.0.0.0 ") || line.startsWith("127.0.0.1 ")) {
-            val host = line.split(Regex("\\s+")).getOrNull(1)?.lowercase() ?: return
-            if (host != "localhost" && host != "0.0.0.0" && host.contains('.')) blocked.add(host)
-            return
-        }
-        // ABP domain rule: ||domain^
-        if (line.startsWith("||")) {
-            val rest = line.removePrefix("||")
-            val domain = rest.takeWhile { it != '^' && it != '/' && it != '$' && it != ':' }.lowercase()
-            if (domain.contains('.') && !domain.contains('*') && !domain.contains(' ')) {
-                val after = rest.removePrefix(domain)
-                // Only rules that anchor the whole host (||domain, ||domain^, ||domain^$...)
-                // may block the host. Path-scoped rules such as
-                // ||www.google.com/url?q=$urlskip=?q must NOT block every request to the
-                // host - that overblocked www.google.com and broke YouTube playback.
-                if (after.isEmpty() || after.startsWith("^")) {
-                    blocked.add(domain)
-                }
-            }
-            return
-        }
-        // plain domain
-        if (!line.contains('/') && !line.contains('*') && line.contains('.') && !line.contains(' ')) {
-            blocked.add(line.lowercase())
-        }
-    }
-
-    fun cleanTrackingParams(url: String): String {
-        return try {
-            val u = URL(url)
-            val q = u.query ?: return url
-            val params = q.split("&").filter { p ->
-                val name = p.substringBefore("=").lowercase()
-                !(name.startsWith("utm_") || name == "fbclid" || name == "gclid" || name == "yclid" ||
-                    name == "mc_cid" || name == "mc_eid" || name == "igshid" || name == "vero_id" ||
-                    name == "ref_src" || name == "_hsenc" || name == "_hsmi" || name == "mkt_tok" ||
-                    name.startsWith("trk") || name == "spm")
-            }
-            val newQuery = params.joinToString("&").ifEmpty { null }
-            val base = url.substringBefore("?")
-            val frag = if (u.ref != null) "#${u.ref}" else ""
-            if (newQuery == null) base + frag else "$base?$newQuery$frag"
-        } catch (_: Throwable) {
-            url
-        }
-    }
 }

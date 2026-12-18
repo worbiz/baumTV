@@ -23,6 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.baumtv.app.data.settings.DnsProvider
+import de.baumtv.app.data.settings.algorithmOrDefault
+import de.baumtv.app.data.settings.dnsOrDefault
+import de.baumtv.app.data.settings.securityLevelOrDefault
+import de.baumtv.app.data.settings.proxyTypeOrDefault
 import de.baumtv.app.data.settings.KeyAlgorithm
 import de.baumtv.app.data.settings.PersistedSettings
 import de.baumtv.app.data.settings.ProxyType
@@ -47,13 +51,14 @@ fun SettingsScreen(
     onAdBlockUpdate: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var proxyType by remember(settings) { mutableStateOf(runCatching { ProxyType.valueOf(settings.proxyType) }.getOrDefault(ProxyType.NONE)) }
-    var host by remember(settings) { mutableStateOf(settings.proxyHost) }
-    var port by remember(settings) { mutableStateOf(settings.proxyPort.toString()) }
-    var dns by remember(settings) { mutableStateOf(runCatching { DnsProvider.valueOf(settings.dns) }.getOrDefault(DnsProvider.SYSTEM)) }
-    var level by remember(settings) { mutableStateOf(runCatching { SecurityLevel.valueOf(settings.securityLevel) }.getOrDefault(SecurityLevel.L128)) }
-    var algo by remember(settings) { mutableStateOf(runCatching { KeyAlgorithm.valueOf(settings.algorithm) }.getOrDefault(KeyAlgorithm.RSA)) }
-    var pass by remember(settings) { mutableStateOf(settings.passphrase) }
+    // Stateless: the settings flow is the single source of truth.
+    val proxyType = settings.proxyTypeOrDefault()
+    val host = settings.proxyHost
+    val port = settings.proxyPort
+    val dns = settings.dnsOrDefault()
+    val level = settings.securityLevelOrDefault()
+    val algo = settings.algorithmOrDefault()
+    val pass = settings.passphrase
 
     Column(
         Modifier
@@ -74,27 +79,23 @@ fun SettingsScreen(
 
         Text("Proxy")
         DropdownSelector("Typ", ProxyType.entries.map { it.name }, proxyType.name) { selected ->
-            proxyType = ProxyType.valueOf(selected)
-            onProxyChange(proxyType, host, port.toIntOrNull() ?: 8080)
+            onProxyChange(ProxyType.valueOf(selected), host, port)
         }
-        OutlinedTextField(value = host, onValueChange = { host = it; onProxyChange(proxyType, host, port.toIntOrNull() ?: 8080) }, label = { Text("Host") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = port, onValueChange = { port = it; onProxyChange(proxyType, host, port.toIntOrNull() ?: 8080) }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = host, onValueChange = { onProxyChange(proxyType, it, port) }, label = { Text("Host") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = port.toString(), onValueChange = { onProxyChange(proxyType, host, it.toIntOrNull() ?: port) }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
 
         Text("DNS")
         DropdownSelector("Server", DnsProvider.entries.map { it.name }, dns.name) { selected ->
-            dns = DnsProvider.valueOf(selected)
-            onDnsChange(dns)
+            onDnsChange(DnsProvider.valueOf(selected))
         }
 
         Text("OpenPGP-Vault")
-        OutlinedTextField(value = pass, onValueChange = { pass = it; onPassphraseChange(pass) }, label = { Text("Passphrase") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = pass, onValueChange = { onPassphraseChange(it) }, label = { Text("Passphrase") }, modifier = Modifier.fillMaxWidth())
         DropdownSelector("Sicherheitsniveau", SecurityLevel.entries.map { it.name }, level.name) { selected ->
-            level = SecurityLevel.valueOf(selected)
-            onSecurityLevelChange(level)
+            onSecurityLevelChange(SecurityLevel.valueOf(selected))
         }
         DropdownSelector("Algorithmus", KeyAlgorithm.entries.map { it.name }, algo.name) { selected ->
-            algo = KeyAlgorithm.valueOf(selected)
-            onAlgorithmChange(algo)
+            onAlgorithmChange(KeyAlgorithm.valueOf(selected))
         }
         Button(onClick = onGenerateKey) { Text("Schlüssel generieren") }
         if (settings.keyFingerprint.isNotBlank()) {

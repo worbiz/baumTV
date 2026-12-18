@@ -45,6 +45,19 @@ data class PersistedSettings(
     val adBlockEnabled: Boolean = true,
 )
 
+// Single parsing seam for PersistedSettings (enum fields are stored as strings).
+fun PersistedSettings.proxyTypeOrDefault(): ProxyType =
+    runCatching { ProxyType.valueOf(proxyType) }.getOrDefault(ProxyType.NONE)
+
+fun PersistedSettings.dnsOrDefault(): DnsProvider =
+    runCatching { DnsProvider.valueOf(dns) }.getOrDefault(DnsProvider.SYSTEM)
+
+fun PersistedSettings.securityLevelOrDefault(): SecurityLevel =
+    runCatching { SecurityLevel.valueOf(securityLevel) }.getOrDefault(SecurityLevel.L128)
+
+fun PersistedSettings.algorithmOrDefault(): KeyAlgorithm =
+    runCatching { KeyAlgorithm.valueOf(algorithm) }.getOrDefault(KeyAlgorithm.RSA)
+
 class SettingsRepository(private val context: Context) {
     private val file = File(context.filesDir, "settings.enc")
     private val legacyFile = File(context.filesDir, "settings.json")

@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -21,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.viewinterop.AndroidView
-
-fun normalizeUrl(input: String): String {
-    val t = input.trim()
-    if (t.isEmpty()) return t
-    return if (t.startsWith("http://") || t.startsWith("https://")) t else "https://$t"
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,31 +43,46 @@ fun BrowserScreen(
 ) {
     var input by remember { mutableStateOf(initialUrl) }
     var lastLoaded by remember { mutableStateOf("") }
-
     var canGoBack by remember { mutableStateOf(false) }
-    val holder = remember { arrayOfNulls<android.webkit.WebView>(1) }
-    val webView = rememberConfiguredWebView(adBlocker = adBlocker, okHttpClientProvider = okHttpClientProvider, httpsOnly = httpsOnly, onUrlChanged = { newUrl ->
-        input = newUrl
-        canGoBack = holder[0]?.canGoBack() == true
-        onUrlChanged(newUrl)
-    })
-    holder[0] = webView
-    DisposableEffect(webView) {
+    val holder = remember { arrayOfNulls<BrowserWebView>(1) }
+
+    val browser = rememberConfiguredBrowserWebView(
+        adBlocker = adBlocker,
+        okHttpClientProvider = okHttpClientProvider,
+        httpsOnly = httpsOnly,
+        onUrlChanged = { newUrl ->
+            input = newUrl
+            canGoBack = holder[0]?.canGoBack() == true
+            onUrlChanged(newUrl)
+        },
+    )
+    holder[0] = browser
+
+    DisposableEffect(browser) {
         onDispose {
-            try { webView.stopLoading(); webView.destroy() } catch (_: Throwable) {}
+            try { browser.view.stopLoading(); browser.view.destroy() } catch (_: Throwable) {}
+        }
+    }
+
+    // Initial load (DNT headers) lives here instead of the AndroidView factory.
+    LaunchedEffect(browser) {
+        if (lastLoaded.isBlank()) {
+            val u = BrowserUrlSanitizer.sanitize(initialUrl)
+            browser.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
+            lastLoaded = u
         }
     }
 
     BackHandler(enabled = canGoBack) {
-        if (webView.canGoBack()) webView.goBack() else { /* no-op */ }
+        if (browser.canGoBack()) browser.goBack()
     }
 
     fun go() {
-        val u = normalizeUrl(input)
+        val u = BrowserUrlSanitizer.sanitize(input)
         if (u.isBlank()) return
         input = u
-        if (webView.url != u) {
-            webView.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
+        if (browser.currentUrl != u) {
+            browser.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
             lastLoaded = u
             onUrlChanged(u)
         }
@@ -93,7 +102,7 @@ fun BrowserScreen(
                 )
             },
             navigationIcon = {
-                IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }) {
+                IconButton(onClick = { if (browser.canGoBack()) browser.goBack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
                 }
             },
@@ -107,10 +116,10 @@ fun BrowserScreen(
                     )
                     Text(text = snowflakeUsers.toString(), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                 }
-                IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }) {
+                IconButton(onClick = { if (browser.canGoForward()) browser.goForward() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Vor")
                 }
-                IconButton(onClick = { webView.reload() }) {
+                IconButton(onClick = { browser.reload() }) {
                     Icon(Icons.Default.Refresh, contentDescription = "Neu laden")
                 }
                 IconButton(onClick = { go() }) {
@@ -122,14 +131,7 @@ fun BrowserScreen(
             },
         )
         AndroidView(
-            factory = {
-                if (lastLoaded.isBlank()) {
-                    val u = normalizeUrl(initialUrl)
-                    webView.loadUrl(u, mapOf("DNT" to "1", "X-Do-Not-Track" to "1"))
-                    lastLoaded = u
-                }
-                webView
-            },
+            factory = { browser.view },
             modifier = Modifier.fillMaxSize(),
             update = { /* no-op: navigation is driven by user actions and webview callbacks */ },
         )
